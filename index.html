@@ -1,0 +1,1456 @@
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>OuDiaSecond 運転士時刻表（スタフ）ビューア — 車載表示器</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    /* =========================================================================
+       基本フォント・等幅数字設定
+       ========================================================================= */
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      font-feature-settings: "tnum";
+      font-variant-numeric: tabular-nums;
+      background-color: #e6e7e9;
+      color: #18191c;
+    }
+
+    .tabular-nums {
+      font-family: 'JetBrains Mono', 'Inter', 'Noto Sans JP', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* =========================================================================
+       スタジオ背景＆車載表示器ハードウェア筐体スタイル
+       ========================================================================= */
+    .studio-bg {
+      background-color: #e6e7e9;
+      background-image:
+        radial-gradient(circle at 50% 20%, rgba(255, 255, 255, 0.72) 0%, rgba(230, 231, 233, 0.2) 60%, rgba(195, 198, 203, 0.55) 100%),
+        linear-gradient(to bottom, rgba(255,255,255,0.25), rgba(0,0,0,0.03));
+    }
+
+    /* 本体シャーシ（マットブラック金属塗装＋右側の斜めシュラウド） */
+    .cab-unit-assembly {
+      position: relative;
+      display: flex;
+      align-items: stretch;
+      filter: drop-shadow(0 26px 38px rgba(15, 18, 24, 0.34)) drop-shadow(0 6px 12px rgba(0, 0, 0, 0.22));
+    }
+
+    /* 上部バイザー・フード */
+    .cab-top-hood {
+      position: relative;
+      background: linear-gradient(180deg, #2d3036 0%, #1a1c20 55%, #111316 100%);
+      border-top: 1px solid rgba(255, 255, 255, 0.22);
+      border-left: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 10px rgba(0, 0, 0, 0.45);
+    }
+
+    /* メイン前面パネル */
+    .cab-front-faceplate {
+      position: relative;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.05) 0%, transparent 45%),
+        linear-gradient(165deg, #23262b 0%, #191b1f 48%, #131518 100%);
+      border: 1.5px solid #0b0c0e;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        inset 0 0 24px rgba(0, 0, 0, 0.55);
+    }
+
+    /* 右側の角度付きサイドシュラウド（写真右側の張り出し構造） */
+    .cab-side-shroud {
+      position: relative;
+      background: linear-gradient(95deg, #1b1d22 0%, #2a2d34 32%, #17191d 88%, #0e1013 100%);
+      border-top: 1px solid rgba(255, 255, 255, 0.18);
+      border-right: 1px solid rgba(0, 0, 0, 0.85);
+      box-shadow: inset 2px 0 6px rgba(0, 0, 0, 0.65), 6px 8px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    /* 左上「2251」シリアル銘板 */
+    .cab-serial-badge {
+      background: linear-gradient(180deg, #c8cbd0 0%, #9fa3aa 50%, #868a91 100%);
+      color: #16181c;
+      border: 1px solid #45484f;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 1px 3px rgba(0, 0, 0, 0.6);
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+
+    /* 中央大型縦長LCD画面ベゼル＆ガラス反射 */
+    .cab-lcd-bezel {
+      background: #090a0c;
+      border: 2px solid #07080a;
+      box-shadow:
+        inset 0 2px 10px rgba(0, 0, 0, 0.95),
+        0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    .cab-lcd-screen {
+      position: relative;
+      overflow: hidden;
+      background: #0d1117;
+    }
+
+    /* 実機写真のような斜めの光学ガラス反射＆微細な表面グレア */
+    .cab-lcd-glare {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      z-index: 15;
+      background:
+        linear-gradient(122deg,
+          rgba(255, 255, 255, 0.11) 0%,
+          rgba(220, 235, 255, 0.05) 18%,
+          rgba(255, 190, 220, 0.035) 28%,
+          rgba(160, 240, 220, 0.03) 36%,
+          transparent 54%,
+          rgba(255, 255, 255, 0.025) 85%,
+          rgba(255, 255, 255, 0.06) 100%);
+      mix-blend-mode: screen;
+    }
+
+    /* インジケータLEDランプ */
+    .cab-led {
+      width: 11px;
+      height: 11px;
+      border-radius: 9999px;
+      border: 1.5px solid #090a0c;
+      background: #22252b;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.85);
+      transition: all 0.15s ease;
+    }
+    .cab-led.led-green-on {
+      background: #22c55e;
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.85), inset 0 1px 2px rgba(255, 255, 255, 0.65);
+    }
+    .cab-led.led-red-on {
+      background: #ef4444;
+      box-shadow: 0 0 9px rgba(239, 68, 68, 0.9), inset 0 1px 2px rgba(255, 255, 255, 0.65);
+    }
+    .cab-led.led-amber-on {
+      background: #f59e0b;
+      box-shadow: 0 0 9px rgba(245, 158, 11, 0.9), inset 0 1px 2px rgba(255, 255, 255, 0.65);
+    }
+
+    /* 触覚機械式プッシュボタン（表示切換・列番設定・取消・確認） */
+    .cab-mech-btn {
+      position: relative;
+      width: 44px;
+      height: 36px;
+      border-radius: 5px;
+      background: linear-gradient(180deg, #e2ded5 0%, #c8c3b8 65%, #b2ada2 100%);
+      color: #1c1e22;
+      border: 1.5px solid #0b0c0e;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.8),
+        inset 0 -2px 2px rgba(0, 0, 0, 0.25),
+        0 2px 3px rgba(0, 0, 0, 0.65);
+      font-family: 'Noto Sans JP', sans-serif;
+      font-weight: 700;
+      font-size: 11px;
+      line-height: 1.1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.06s ease, box-shadow 0.06s ease, filter 0.12s ease;
+    }
+
+    .cab-mech-btn:hover {
+      filter: brightness(1.04);
+    }
+
+    .cab-mech-btn:active,
+    .cab-mech-btn.is-pressed {
+      transform: translateY(2px);
+      box-shadow:
+        inset 0 2px 4px rgba(0, 0, 0, 0.45),
+        0 1px 1px rgba(0, 0, 0, 0.5);
+    }
+
+    /* 「表示切換」の白四角ボタン */
+    .cab-mech-btn-blank {
+      background: linear-gradient(180deg, #f3f1ec 0%, #dcd8cf 75%, #c5c0b5 100%);
+      color: transparent;
+    }
+
+    /* 左下 緑色円形光学/ICセンサユニット */
+    .cab-green-sensor-housing {
+      background: linear-gradient(165deg, #25282e 0%, #15171b 100%);
+      border: 1.5px solid #090a0c;
+      border-radius: 8px;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        0 4px 10px rgba(0, 0, 0, 0.65);
+    }
+
+    .cab-green-disc {
+      background:
+        radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.35) 0%, rgba(110, 231, 183, 0.14) 24%, transparent 55%),
+        radial-gradient(circle at 65% 75%, rgba(4, 120, 87, 0.65) 0%, transparent 65%),
+        linear-gradient(145deg, #16a34a 0%, #15803d 48%, #14532d 100%);
+      border: 2px solid #090d0a;
+      box-shadow:
+        inset 0 2px 6px rgba(0, 0, 0, 0.65),
+        inset 0 -2px 5px rgba(134, 239, 172, 0.25),
+        0 1px 2px rgba(255, 255, 255, 0.12);
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    .cab-green-sensor-housing:hover .cab-green-disc {
+      filter: brightness(1.08);
+    }
+
+    .cab-green-sensor-housing:active .cab-green-disc {
+      transform: scale(0.97);
+    }
+
+    /* 右下 黄色銘板「D90514」 */
+    .cab-yellow-plate {
+      background: linear-gradient(180deg, #facc15 0%, #eab308 55%, #ca8a04 100%);
+      color: #1c1917;
+      border: 1px solid #422006;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 1px 2px rgba(0, 0, 0, 0.55);
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+    }
+
+    /* 右下 機械式サムホイールカウンタ（「┌列 番┐ 臨停両数」170108） */
+    .cab-thumbwheel-frame {
+      background: linear-gradient(180deg, #c7c2b6 0%, #aba598 100%);
+      border: 1.5px solid #0b0c0e;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 2px 4px rgba(0, 0, 0, 0.65);
+    }
+
+    .cab-wheel-digit {
+      background: linear-gradient(180deg, #121316 0%, #2b2e36 22%, #3a3e48 50%, #23262d 78%, #0e0f12 100%);
+      color: #f8fafc;
+      border: 1px solid #090a0c;
+      box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.85), inset 0 -2px 3px rgba(0, 0, 0, 0.85);
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 800;
+      user-select: none;
+    }
+
+    .cab-wheel-digit.wheel-small {
+      background: linear-gradient(180deg, #1b1c20 0%, #3a3d45 50%, #17181c 100%);
+      color: #e2e8f0;
+    }
+
+    /* カード/ICスロット */
+    .cab-card-slot {
+      background: linear-gradient(180deg, #1d1f24 0%, #111316 100%);
+      border: 1px solid #08090b;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    /* マイナスネジ装飾 */
+    .cab-slot-screw {
+      width: 12px;
+      height: 12px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 30%, #d1d5db, #6b7280 65%, #374151 100%);
+      border: 1px solid #111827;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+      position: relative;
+    }
+    .cab-slot-screw::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 15%;
+      right: 15%;
+      height: 1.5px;
+      background: #1f2937;
+      transform: translateY(-50%) rotate(28deg);
+    }
+
+    /* =========================================================================
+       LCD内部スタフ表テーマ
+       ========================================================================= */
+    .staff-theme-darkchic {
+      --staff-bg: #10141c;
+      --staff-fg: #f1f5f9;
+      --staff-border: rgba(226, 194, 117, 0.45);
+      --staff-border-sub: rgba(148, 163, 184, 0.16);
+      --staff-header-bg: #171d29;
+      --staff-pass-bg: #0c0f15;
+      --staff-pass-fg: #64748b;
+      --staff-accent: #e2c275;
+      --staff-time-highlight: #f8fafc;
+      --staff-pass-mark: #94a3b8;
+      --staff-font: 'Inter', 'Noto Sans JP', sans-serif;
+    }
+
+    .staff-theme-midnightgold {
+      --staff-bg: #0b0c10;
+      --staff-fg: #f8f5ec;
+      --staff-border: #d4af37;
+      --staff-border-sub: rgba(212, 175, 55, 0.24);
+      --staff-header-bg: #14161e;
+      --staff-pass-bg: #08090c;
+      --staff-pass-fg: #7e7767;
+      --staff-accent: #facc15;
+      --staff-time-highlight: #fef08a;
+      --staff-pass-mark: #ca8a04;
+      --staff-font: 'Noto Sans JP', sans-serif;
+    }
+
+    .staff-theme-paper {
+      --staff-bg: #f8f7f2;
+      --staff-fg: #111827;
+      --staff-border: #111827;
+      --staff-border-sub: #cbd5e1;
+      --staff-header-bg: #eae7de;
+      --staff-pass-bg: #f1efe9;
+      --staff-pass-fg: #64748b;
+      --staff-accent: #0f172a;
+      --staff-time-highlight: #000000;
+      --staff-pass-mark: #334155;
+      --staff-font: 'Noto Sans JP', sans-serif;
+    }
+
+    .staff-sheet {
+      background-color: var(--staff-bg);
+      color: var(--staff-fg);
+      border-color: var(--staff-border);
+      font-family: var(--staff-font);
+    }
+
+    .staff-table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+
+    .staff-table th,
+    .staff-table td {
+      border: 1px solid var(--staff-border-sub);
+    }
+
+    .staff-table thead th {
+      border-top: 1.5px solid var(--staff-border);
+      border-bottom: 1.5px solid var(--staff-border);
+      background-color: var(--staff-header-bg);
+      color: var(--staff-accent);
+    }
+
+    .staff-table tbody tr.row-pass {
+      background-color: var(--staff-pass-bg);
+      color: var(--staff-pass-fg);
+    }
+
+    .staff-table tbody tr.row-stop {
+      font-weight: 600;
+    }
+
+    .staff-box-border {
+      border-color: var(--staff-border);
+    }
+
+    .staff-sub-border {
+      border-color: var(--staff-border-sub);
+    }
+
+    .staff-header-bg {
+      background-color: var(--staff-header-bg);
+    }
+
+    .staff-accent-text {
+      color: var(--staff-accent);
+    }
+
+    .staff-time-text {
+      color: var(--staff-time-highlight);
+    }
+
+    .staff-pass-mark {
+      color: var(--staff-pass-mark);
+    }
+
+    /* スクロールバー */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.35);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.55);
+    }
+
+    /* =========================================================================
+       印刷用スタイル（A4縦スタフ出力最適化・筐体外枠は非表示）
+       ========================================================================= */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 10mm;
+      }
+
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+      .no-print,
+      .cab-top-hood,
+      .cab-side-shroud,
+      .cab-right-panel,
+      .cab-bottom-controls,
+      .cab-serial-badge,
+      .cab-lcd-glare {
+        display: none !important;
+      }
+
+      #app-container,
+      #main-workspace,
+      #staff-preview-wrapper,
+      #staff-container,
+      .cab-unit-assembly,
+      .cab-front-faceplate,
+      .cab-lcd-bezel,
+      .cab-lcd-screen {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+        filter: none !important;
+        background: #ffffff !important;
+      }
+
+      .staff-sheet {
+        --staff-bg: #ffffff !important;
+        --staff-fg: #000000 !important;
+        --staff-border: #000000 !important;
+        --staff-border-sub: #4b5563 !important;
+        --staff-header-bg: #f3f4f6 !important;
+        --staff-pass-bg: #fafafa !important;
+        --staff-pass-fg: #374151 !important;
+        --staff-accent: #000000 !important;
+        --staff-time-highlight: #000000 !important;
+        --staff-pass-mark: #1f2937 !important;
+        box-shadow: none !important;
+        border: 2px solid #000000 !important;
+        width: 100% !important;
+        max-width: 180mm !important;
+        margin: 0 auto !important;
+        page-break-inside: avoid;
+      }
+    }
+  
+  /* 懐中時計の置き場所：非操作の装飾表示 */
+  #pocket-watch-holder { cursor: default !important; }
+  .pocket-watch-rest { position:relative; width:56px; height:56px; display:block; }
+  .pocket-watch-ring { position:absolute; inset:2px; border:3px solid #b9a77a; border-radius:50%; background:linear-gradient(145deg,#f4e8bf,#b99b55 65%,#7c6231); box-shadow:0 2px 5px #0009,inset 0 1px 2px #fff9; }
+  .pocket-watch-face { position:absolute; inset:8px; border:1px solid #9a814b; border-radius:50%; background:radial-gradient(circle at 35% 25%,#fffdf0,#e6d9b4 70%,#c6b58c); }
+  .pocket-watch-hand { position:absolute; left:50%; bottom:50%; width:2px; background:#332b20; transform-origin:bottom center; border-radius:2px; }
+  .pocket-watch-hour { height:12px; transform:translateX(-50%) rotate(35deg); }
+  .pocket-watch-minute { height:17px; transform:translateX(-50%) rotate(145deg); }
+  .pocket-watch-second { height:20px; width:1px; background:#a33b2f; transform:translateX(-50%) rotate(0deg); }
+  .pocket-watch-center { position:absolute; width:4px; height:4px; border-radius:50%; background:#332b20; left:50%; top:50%; transform:translate(-50%,-50%); }
+  .pocket-watch-bow { position:absolute; width:9px; height:9px; border:2px solid #b9a77a; border-radius:50%; left:50%; top:-2px; transform:translateX(-50%); }
+
+  /* LCD表示の白黒反転。表示切換ボタンは停車駅表示ではなくLCD反転を操作 */
+  #staff-container.lcd-inverted { filter: invert(1) hue-rotate(180deg); }
+  #hw-btn-display.lcd-active { box-shadow: inset 0 0 0 2px #eab308, 0 0 7px #eab30855; }
+
+  /* スタフLCD：参考画像の縦型・白地・赤い種別表示 */
+  #staff-container { background:#151719; padding:12px; }
+  .staff-device-screen { width:100%; max-width:560px; min-height:410px; margin:0 auto; padding:8px; box-sizing:border-box; background:#f1f0ed; color:#252525; border:1px solid #b5b5b1; font-family:"Yu Gothic UI","Meiryo",sans-serif; display:flex; flex-direction:column; }
+  .staff-device-header { display:grid; grid-template-columns:1fr 1fr; min-height:84px; border-bottom:2px solid #353535; }
+  .staff-head-left { display:flex; flex-direction:column; justify-content:space-between; min-width:0; border-right:1px solid #555; }
+  .staff-route { font-size:10px; line-height:1.35; padding:4px; color:#444; }
+  .staff-from { font-size:10px; padding:3px 4px; white-space:nowrap; overflow:hidden; }
+  .staff-head-right { display:flex; flex-direction:column; }
+  .staff-type { background:#c92320; color:#fff; font-weight:900; font-size:clamp(25px,5vw,48px); line-height:1.2; text-align:center; min-height:54px; display:flex; align-items:center; justify-content:center; letter-spacing:.05em; }
+  .staff-train-info { display:flex; align-items:center; justify-content:center; gap:3px; font-size:11px; border-top:1px solid #444; padding:4px 1px; white-space:nowrap; }
+  .staff-train-info strong { font-size:16px; font-weight:500; }
+  .staff-car { border:1px solid #555; padding:0 6px; font-size:14px; }
+  .staff-time-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); flex:1; min-height:0; border-left:1px solid #555; border-bottom:1px solid #555; margin-top:4px; }
+  .staff-time-column { min-width:0; border-right:1px solid #555; display:flex; flex-direction:column; }
+  .staff-stop { display:grid; grid-template-columns:minmax(0,1fr) auto; min-height:22px; flex:1; border-bottom:1px solid #b4b4b0; font-size:clamp(9px,1.7vw,12px); line-height:1.15; }
+  .staff-station { min-width:0; display:flex; align-items:center; padding:2px 3px; border-right:1px dotted #888; overflow:hidden; white-space:nowrap; text-overflow:clip; }
+  .staff-stop-time { display:flex; align-items:center; justify-content:center; min-width:39px; padding:1px 2px; font-family:monospace; font-size:clamp(9px,1.7vw,12px); letter-spacing:-.04em; }
+  .staff-pass .staff-stop-time { color:#777; font-size:9px; }
+  .staff-pass .staff-station { color:#777; }
+  .staff-empty { border-bottom:0; }
+  .staff-device-footer { display:flex; gap:8px; justify-content:flex-start; padding:18px 4px 6px; }
+  .staff-device-footer button { border:1px solid #777; background:linear-gradient(#fff,#d9d7d0); color:#292929; min-width:52px; padding:4px 8px; font-size:12px; box-shadow:0 1px 1px #aaa; }
+  .staff-device-footer button:disabled { opacity:.45; }
+  @media(max-width:520px) { .staff-device-screen{min-height:390px;padding:5px}.staff-stop{min-height:20px}.staff-stop-time{min-width:34px}.staff-type{font-size:26px} }
+
+  @keyframes staffSlideIn {
+    0% { opacity:0; transform:translateY(28px) scale(.97); filter:brightness(.45); clip-path:inset(100% 0 0 0); }
+    45% { opacity:1; clip-path:inset(0 0 0 0); filter:brightness(1.35); }
+    70% { filter:brightness(.92); transform:translateY(-2px) scale(1.005); }
+    100% { opacity:1; transform:translateY(0) scale(1); filter:brightness(1); clip-path:inset(0 0 0 0); }
+  }
+  .staff-device-screen.staff-enter {
+    animation:staffSlideIn 520ms cubic-bezier(.2,.75,.25,1) both;
+    transform-origin:top center;
+    position:relative;
+  }
+
+  /* スタフ描画演出：金色のペンで罫線を引き、文字を書き込む */
+  .staff-device-screen.staff-enter .staff-device-header,
+  .staff-device-screen.staff-enter .staff-time-grid {
+    animation: staffGoldFrame 1.05s ease-out both;
+  }
+  .staff-device-screen.staff-enter .staff-device-header {
+    animation-delay:.12s;
+  }
+  .staff-device-screen.staff-enter .staff-time-grid {
+    animation-delay:.34s;
+  }
+  .staff-device-screen.staff-enter .staff-time-column {
+    animation: staffDrawColumn .72s ease-out both;
+  }
+  .staff-device-screen.staff-enter .staff-time-column:nth-child(1) { animation-delay:.48s; }
+  .staff-device-screen.staff-enter .staff-time-column:nth-child(2) { animation-delay:.62s; }
+  .staff-device-screen.staff-enter .staff-time-column:nth-child(3) { animation-delay:.76s; }
+
+  .staff-device-screen.staff-enter .staff-stop {
+    animation: staffDrawRow .52s ease-out both;
+    border-bottom-color:#d4af37;
+  }
+  .staff-device-screen.staff-enter .staff-time-column:nth-child(1) .staff-stop { animation-delay:calc(.62s + var(--row, 0) * 24ms); }
+  .staff-device-screen.staff-enter .staff-time-column:nth-child(2) .staff-stop { animation-delay:calc(.78s + var(--row, 0) * 24ms); }
+  .staff-device-screen.staff-enter .staff-time-column:nth-child(3) .staff-stop { animation-delay:calc(.94s + var(--row, 0) * 24ms); }
+
+  .staff-device-screen.staff-enter .staff-route,
+  .staff-device-screen.staff-enter .staff-from,
+  .staff-device-screen.staff-enter .staff-type,
+  .staff-device-screen.staff-enter .staff-train-info,
+  .staff-device-screen.staff-enter .staff-station,
+  .staff-device-screen.staff-enter .staff-stop-time,
+  .staff-device-screen.staff-enter .staff-device-footer {
+    animation: staffWriteText .78s steps(12,end) both;
+  }
+  .staff-device-screen.staff-enter .staff-route { animation-delay:.18s; }
+  .staff-device-screen.staff-enter .staff-from { animation-delay:.32s; }
+  .staff-device-screen.staff-enter .staff-type { animation-delay:.42s; }
+  .staff-device-screen.staff-enter .staff-train-info { animation-delay:.58s; }
+  .staff-device-screen.staff-enter .staff-station,
+  .staff-device-screen.staff-enter .staff-stop-time { animation-delay:1.05s; }
+  .staff-device-screen.staff-enter .staff-device-footer { animation-delay:1.65s; }
+
+  @keyframes staffGoldFrame {
+    0% { clip-path:inset(0 100% 100% 0); border-color:#f8df83; box-shadow:0 0 0 rgba(212,175,55,0); }
+    48% { clip-path:inset(0 0 0 0); border-color:#f8df83; box-shadow:0 0 12px rgba(212,175,55,.65); }
+    100% { clip-path:inset(0 0 0 0); border-color:var(--staff-border); box-shadow:none; }
+  }
+  @keyframes staffDrawColumn {
+    0% { clip-path:inset(0 100% 0 0); border-color:#f8df83; }
+    100% { clip-path:inset(0 0 0 0); border-color:var(--staff-border-sub); }
+  }
+  @keyframes staffDrawRow {
+    0% { clip-path:inset(0 100% 0 0); border-bottom-color:#f8df83; }
+    100% { clip-path:inset(0 0 0 0); border-bottom-color:var(--staff-border-sub); }
+  }
+  @keyframes staffWriteText {
+    0% { clip-path:inset(0 100% 0 0); opacity:.25; text-shadow:0 0 8px #d4af37; }
+    70% { opacity:1; text-shadow:0 0 5px rgba(212,175,55,.8); }
+    100% { clip-path:inset(0 0 0 0); opacity:1; text-shadow:none; }
+  }
+  @media(prefers-reduced-motion:reduce) {
+    .staff-device-screen.staff-enter,
+    .staff-device-screen.staff-enter * { animation-duration:1ms !important; animation-delay:0ms !important; }
+  }
+
+  .staff-standby { width:100%; min-height:430px; max-width:560px; margin:0 auto; background:#000; color:#f4f4f4; border:2px solid #333; display:flex; align-items:center; justify-content:center; box-sizing:border-box; font-family:"Yu Gothic UI","Meiryo",sans-serif; }
+  .standby-message { font-size:clamp(16px,3vw,24px); font-weight:600; letter-spacing:.08em; text-align:center; padding:20px; color:#e8e8e8; text-shadow:0 0 4px #fff4; }
+
+
+    /* ================================================================
+       スマートフォン専用レイアウト（既存機能・ID・イベント処理は維持）
+       ================================================================ */
+    @media screen and (max-width: 640px) {
+      html, body { width:100%; min-width:0; min-height:100%; overflow-x:hidden; }
+      body { background:#101216 !important; color:#f3f4f6; padding-bottom:env(safe-area-inset-bottom); }
+      header.no-print {
+        position:sticky; top:0; z-index:60; padding:8px 10px;
+        gap:8px; align-items:stretch; background:rgba(18,20,25,.97);
+      }
+      header.no-print > div:first-child { width:100%; gap:8px; }
+      header.no-print > div:last-child { width:100%; display:grid; grid-template-columns:1fr 1.4fr; }
+      header.no-print button, header.no-print label { min-height:40px; justify-content:center; font-size:12px; }
+      header.no-print #header-file-info { max-width:58vw; }
+      #app-container { min-height:0; overflow:visible; display:block; }
+      #main-workspace { width:100%; min-width:0; padding:10px 8px 24px !important; overflow:visible; align-items:stretch; }
+      #staff-preview-wrapper { width:100%; max-width:none; }
+      #staff-preview-wrapper > .no-print {
+        max-width:none; margin:0 0 9px; padding:10px; gap:10px;
+        border-radius:10px; display:flex; flex-direction:column; align-items:stretch;
+      }
+      #staff-preview-wrapper > .no-print > div:first-child { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+      #staff-preview-wrapper > .no-print label { min-height:34px; font-size:12px; }
+      #staff-preview-wrapper > .no-print > div:last-child { display:grid; grid-template-columns:1fr 1fr; }
+      #staff-preview-wrapper > .no-print select,
+      #staff-preview-wrapper > .no-print button { min-height:40px; font-size:12px; }
+      .cab-unit-assembly { width:100%; max-width:none; filter:none; }
+      .cab-top-hood { height:18px; }
+      .cab-unit-assembly > .flex.items-stretch { display:block; }
+      .cab-front-faceplate { width:100%; padding:9px !important; border-radius:0 0 12px 12px; gap:10px; }
+      .cab-front-faceplate > .flex.items-stretch { display:flex; flex-direction:column; gap:8px; }
+      .cab-front-faceplate > .flex.items-stretch > div:first-child { display:none; }
+      .cab-lcd-bezel { width:100%; padding:4px !important; border-radius:8px; }
+      #staff-container { width:100%; min-height:0 !important; max-height:none !important; overflow:visible !important; padding:5px !important; border-radius:5px; }
+      .staff-device-screen { width:100%; max-width:none; min-height:0; padding:6px; }
+      .staff-device-header { min-height:72px; }
+      .staff-route, .staff-from { font-size:10px; }
+      .staff-type { font-size:clamp(25px,8vw,38px); }
+      .staff-train-info { font-size:11px; }
+      .staff-time-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+      .staff-time-column { min-width:0; }
+      .staff-stop { min-height:24px; font-size:clamp(9px,2.5vw,12px); }
+      .staff-stop-time { min-width:0; padding:1px; font-size:clamp(9px,2.4vw,12px); }
+      .staff-stop-name { overflow-wrap:anywhere; }
+      .staff-device-footer { position:sticky; bottom:0; z-index:3; background:#e7e6e2; padding-top:7px; }
+      .staff-device-footer button { min-height:44px; flex:1; font-size:14px; }
+      .cab-right-panel { width:100%; display:flex; flex-direction:column; align-items:stretch; gap:9px; padding:8px; border:1px solid #343840; border-radius:8px; background:#171a20; }
+      .cab-right-panel > div:first-child { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+      .cab-right-panel > div:first-child > div { justify-content:center; gap:5px; font-size:10px; }
+      .cab-right-panel > div:last-child { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; margin:0; }
+      .cab-right-panel > div:last-child > div { min-width:0; }
+      .cab-mech-btn { min-width:0; width:100%; min-height:43px; font-size:12px; }
+      .cab-right-panel span { font-size:9px; }
+      .cab-side-shroud { display:none !important; }
+      .cab-bottom-controls { gap:8px; padding-top:8px; }
+      .cab-green-sensor-housing { display:none !important; }
+      .cab-bottom-controls > div:last-child { width:100%; max-width:none; margin:0; align-items:stretch; }
+      .cab-thumbwheel-frame { width:100%; max-width:none; }
+      .cab-thumbwheel-frame button { min-height:38px; }
+      #sidebar-panel { width:min(92vw,390px); max-width:92vw; height:100dvh; padding-bottom:env(safe-area-inset-bottom); }
+      #train-list { overscroll-behavior:contain; }
+      #train-setting-modal > div { max-height:88dvh; overflow:auto; }
+  #modal-car-count { min-height:44px; }
+  #type-color-settings input[type=color] { min-width:44px; min-height:40px; }
+      #modal-train-select { min-height:180px; }
+      button, select, input, label { touch-action:manipulation; }
+      button { -webkit-tap-highlight-color:transparent; }
+    }
+    @media screen and (max-width:380px) {
+      #staff-preview-wrapper > .no-print > div:first-child { grid-template-columns:1fr 1fr; }
+      .staff-time-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .staff-device-screen { padding:4px; }
+      .staff-stop { min-height:22px; }
+      .cab-right-panel > div:first-child { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .staff-device-screen.staff-enter *, .staff-device-screen.staff-enter { animation:none !important; transition:none !important; }
+    }
+
+</style>
+</head>
+<body class="studio-bg min-h-screen flex flex-col overflow-x-hidden">
+
+  <!-- コンパクトな上部システムバー（印刷時非表示・ファイル読込＆ドロワー開閉） -->
+  <header class="no-print bg-[#181a1f]/90 backdrop-blur-md text-slate-100 px-3 sm:px-5 py-2 border-b border-black/40 flex flex-wrap items-center justify-between gap-2 z-30 shadow-sm">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <button id="btn-toggle-drawer" type="button" class="px-2.5 py-1.5 text-xs font-bold bg-[#252830] hover:bg-[#313540] text-[#facc15] border border-white/15 rounded-md transition flex items-center gap-1.5 cursor-pointer shrink-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+        <span>ダイヤ・列車一覧</span>
+      </button>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <span class="font-bold text-xs sm:text-sm tracking-tight text-white truncate">車載表示器・スタフ端末（2251 / D90514）</span>
+        </div>
+        <p id="header-file-info" class="text-[11px] text-slate-400 truncate">ファイル未読込（.oud2 / .oud / .osd2 対応）</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <button id="btn-load-sample" type="button" class="px-2.5 py-1.5 text-xs font-semibold bg-[#23262e] hover:bg-[#2f333e] text-slate-200 border border-white/15 rounded-md transition cursor-pointer">
+        サンプル読込
+      </button>
+      <label for="file-input" class="px-3 py-1.5 text-xs font-bold bg-[#eab308] hover:bg-[#facc15] text-[#141518] rounded-md shadow transition flex items-center gap-1.5 cursor-pointer">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+        </svg>
+        <span>.oud2 / .oud / .osd2</span>
+        <input id="file-input" type="file" accept=".oud2,.oud,.osd2,.osd,.txt" class="hidden">
+      </label>
+    </div>
+  </header>
+
+  <!-- 通知メッセージバナー（alert代替） -->
+  <div id="toast-banner" class="no-print hidden fixed top-14 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-xl px-4 py-2.5 rounded-lg text-xs font-medium flex items-center justify-between shadow-2xl">
+    <span id="toast-message"></span>
+    <button id="toast-close" type="button" class="ml-4 opacity-75 hover:opacity-100 font-bold cursor-pointer">✕</button>
+  </div>
+
+  <!-- ドラッグ＆ドロップ オーバーレイ -->
+  <div id="drop-overlay" class="no-print hidden fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-6">
+    <div class="border-2 border-dashed border-[#eab308] bg-[#181a1f] text-slate-100 rounded-2xl p-8 max-w-md w-full text-center shadow-2xl">
+      <svg class="w-12 h-12 text-[#facc15] mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+      </svg>
+      <p class="text-base font-bold mb-1 text-white">ダイヤグラムファイルをドロップ</p>
+      <p class="text-xs text-slate-400">.oud2 / .oud / .osd2（Shift_JIS / UTF-8 自動判別）</p>
+    </div>
+  </div>
+
+  <!-- 「列番設定 [手動]」モーダルダイアログ -->
+  <div id="train-setting-modal" class="no-print hidden fixed inset-0 bg-black/65 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
+    <div class="bg-[#1b1d22] text-slate-100 border-2 border-black rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="bg-[#121418] px-4 py-3 border-b border-white/10 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#facc15] inline-block"></span>
+          <h3 class="text-sm font-bold tracking-wide text-white">列番設定 ［手動］</h3>
+        </div>
+        <span class="text-[11px] font-mono text-slate-400">D90514</span>
+      </div>
+      <div class="p-4 space-y-3">
+        <div>
+          <label for="modal-train-search" class="block text-xs font-bold text-slate-300 mb-1">列車番号・列車名・駅名で指定</label>
+          <input id="modal-train-search" type="text" placeholder="例: 101M, 特急, 紀伊..." class="w-full px-3 py-2 text-sm bg-[#0f1115] border border-white/15 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-[#eab308]">
+        </div>
+        <div>
+          <label for="modal-train-select" class="block text-xs font-bold text-slate-300 mb-1">対象列車を選択（<span id="modal-dir-label">下り</span>）</label>
+          <select id="modal-train-select" size="6" class="w-full bg-[#0f1115] border border-white/15 rounded-lg p-1.5 text-xs text-slate-100 focus:outline-none focus:border-[#eab308]">
+          </select>
+        </div>
+        <div class="rounded-lg border border-white/10 bg-[#111318] p-3">
+          <label for="modal-car-count" class="block text-xs font-bold text-slate-300 mb-1">両数設定（入力式）</label>
+          <div class="flex items-center gap-2">
+            <input id="modal-car-count" type="number" inputmode="numeric" min="1" max="20" step="1" placeholder="例: 6"
+              class="w-28 px-3 py-2 text-base font-bold tabular-nums bg-[#0b0d11] border border-white/20 rounded-lg text-white focus:outline-none focus:border-[#eab308]">
+            <span class="text-sm text-slate-300">両</span>
+            <span class="text-[11px] text-slate-500">1～20両</span>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-1">選択した列車の表示両数を手動で変更します。</p>
+        </div>
+        <div class="rounded-lg border border-white/10 bg-[#111318] p-3">
+          <div class="text-xs font-bold text-slate-300 mb-2">種別ごとのカラー設定</div>
+          <div id="type-color-settings" class="space-y-2 max-h-44 overflow-y-auto"></div>
+          <p class="text-[11px] text-slate-500 mt-2">種別名の背景色を個別に変更できます。</p>
+        </div>
+      </div>
+      <div class="px-4 py-3 bg-[#14161a] border-t border-white/10 flex items-center justify-end gap-2.5">
+        <button id="modal-btn-cancel" type="button" class="px-4 py-1.5 text-xs font-bold bg-[#2b2e36] hover:bg-[#373b46] text-slate-200 border border-white/15 rounded-md cursor-pointer">
+          取消
+        </button>
+        <button id="modal-btn-confirm" type="button" class="px-4 py-1.5 text-xs font-bold bg-[#eab308] hover:bg-[#facc15] text-[#111317] rounded-md cursor-pointer">
+          確認（設定）
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- メインワークスペース -->
+  <div id="app-container" class="flex-1 flex relative overflow-hidden">
+
+    <!-- スライド式 ダイヤ・列車一覧ドロワー（初期状態は閉じて筐体を中央表示、ボタンや列番設定から展開可能） -->
+    <aside id="sidebar-panel" class="no-print fixed lg:static inset-y-0 left-0 z-40 w-80 sm:w-96 bg-[#15171c] text-slate-100 border-r border-black/60 flex flex-col shrink-0 transition-transform duration-200 -translate-x-full lg:translate-x-0 hidden">
+      <!-- ダイヤ＆上下切り替えコントロール -->
+      <div class="p-3 bg-[#1b1e24] border-b border-black/50 space-y-2">
+        <div class="flex items-center justify-between">
+          <label for="dia-select" class="block text-[11px] font-bold text-[#facc15] tracking-wider">ダイヤ選択</label>
+          <button id="btn-close-drawer" type="button" class="text-xs text-slate-400 hover:text-white px-1.5 py-0.5 rounded cursor-pointer">閉じる ✕</button>
+        </div>
+        <select id="dia-select" class="w-full bg-[#0f1115] border border-white/15 rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-100 focus:outline-none focus:border-[#eab308]">
+          <option value="">データ未読込</option>
+        </select>
+
+        <!-- 方向タブ（下り・上り） -->
+        <div class="grid grid-cols-2 gap-1.5 bg-[#0e1014] p-1 rounded-md border border-white/10">
+          <button id="btn-dir-kudari" type="button" data-dir="kudari" class="py-1.5 px-2.5 rounded text-xs font-bold transition bg-[#262a33] text-[#facc15] border border-[#eab308]/40 cursor-pointer">
+            下り <span id="count-kudari" class="ml-1 opacity-80">0</span>
+          </button>
+          <button id="btn-dir-nobori" type="button" data-dir="nobori" class="py-1.5 px-2.5 rounded text-xs font-bold transition text-slate-400 hover:text-slate-200 cursor-pointer">
+            上り <span id="count-nobori" class="ml-1 opacity-80">0</span>
+          </button>
+        </div>
+
+        <!-- 検索＆種別フィルタ -->
+        <div class="flex gap-1.5">
+          <div class="relative flex-1">
+            <input id="search-input" type="text" placeholder="列番・列車名・駅名..." class="w-full pl-7 pr-2 py-1.5 text-xs bg-[#0f1115] border border-white/15 text-slate-100 placeholder-slate-500 rounded-md focus:outline-none focus:border-[#eab308]">
+            <svg class="w-3.5 h-3.5 text-slate-500 absolute left-2 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+          <select id="type-filter" class="bg-[#0f1115] border border-white/15 rounded-md px-2 py-1.5 text-xs font-medium text-slate-200 focus:outline-none focus:border-[#eab308] max-w-[105px]">
+            <option value="ALL">全種別</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 列車リストヘッダ -->
+      <div class="px-3.5 py-1.5 bg-[#101216] border-b border-white/10 flex items-center justify-between text-[11px] font-semibold text-slate-400">
+        <span>列車一覧（発車順）</span>
+        <span id="filtered-count" class="tabular-nums text-[#facc15]">0 本</span>
+      </div>
+
+      <!-- 列車リスト本体 -->
+      <div id="train-list" class="flex-1 overflow-y-auto divide-y divide-white/[0.06]">
+        <div class="p-6 text-center text-slate-500 text-xs space-y-2">
+          <p>ダイヤファイルが未読込です。</p>
+          <p>「サンプル読込」または「.oud2 / .oud / .osd2」を開いてください。</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 右ペイン：車載表示器ハードウェア筐体中央配置エリア -->
+    <main id="main-workspace" class="flex-1 overflow-y-auto px-2 sm:px-6 py-4 sm:py-6 flex flex-col items-center justify-start">
+
+      <!-- 上部クイック表示オプションバー（筐体上部にコンパクト配置・印刷時非表示） -->
+      <div id="staff-preview-wrapper" class="w-full max-w-[820px] flex flex-col items-center">
+        <div class="no-print w-full max-w-[680px] mb-3 px-3 py-2 rounded-lg bg-[#1c1e23]/95 text-slate-200 border border-black/50 shadow flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer hover:text-white">
+              <input id="opt-show-pass" type="checkbox" checked class="w-3.5 h-3.5 rounded accent-[#eab308]">
+              <span>通過駅表示</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer hover:text-white">
+              <input id="opt-show-duration" type="checkbox" checked class="w-3.5 h-3.5 rounded accent-[#eab308]">
+              <span>運転・停車時分</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer hover:text-white">
+              <input id="opt-show-seconds" type="checkbox" checked class="w-3.5 h-3.5 rounded accent-[#eab308]">
+              <span>秒表示</span>
+            </label>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <select id="opt-theme" class="bg-[#0f1115] border border-white/15 rounded px-2 py-1 text-[11px] text-slate-100 focus:outline-none focus:border-[#eab308]">
+              <option value="darkchic" selected>車載LCD（ダーク）</option>
+              <option value="midnightgold">ゴールド表示</option>
+              <option value="paper">白紙スタフ調</option>
+            </select>
+            <button id="btn-print" type="button" class="px-2.5 py-1 bg-[#2b2e37] hover:bg-[#373b47] text-[#facc15] border border-white/15 rounded font-bold transition cursor-pointer">
+              印刷 / PDF
+            </button>
+          </div>
+        </div>
+
+        <!-- =====================================================================
+             実機準拠 車載表示器（2251 / D90514 / 緑丸センサ / 170108）筐体
+             ===================================================================== -->
+        <div class="cab-unit-assembly w-full max-w-[660px] flex-col">
+
+          <!-- 上部フード／天板 -->
+          <div class="cab-top-hood h-5 sm:h-6 rounded-t-md mx-0.5 sm:mx-1 flex items-center justify-between px-3">
+            <span class="text-[9px] font-mono tracking-widest text-slate-400/70 uppercase">ONBOARD DISPLAY UNIT</span>
+            <span class="text-[9px] font-mono tracking-widest text-slate-400/70">TYPE-2251</span>
+          </div>
+
+          <!-- 本体（前面フェイスプレート ＋ 右側角度付きシュラウド） -->
+          <div class="flex items-stretch">
+
+            <!-- 前面フェイスプレート -->
+            <div class="cab-front-faceplate flex-1 rounded-b-lg p-3 sm:p-5 flex flex-col justify-between gap-4">
+
+              <!-- 上段：左上「2251」銘板 ＋ 中央大型縦長LCD画面 ＋ 右側LED＆機械式ボタン群 -->
+              <div class="flex flex-col sm:flex-row gap-3 sm:gap-4 items-stretch">
+
+                <!-- 左上シリアルバッジ「2251」（モバイル時は上部に配置） -->
+                <div class="flex sm:flex-col items-center sm:items-start justify-between sm:justify-start gap-2 shrink-0 sm:w-14">
+                  <div class="cab-serial-badge px-2.5 py-1 rounded-[3px] text-xs sm:text-sm leading-none select-none">
+                    2251
+                  </div>
+                  <div class="sm:hidden text-[10px] font-mono text-slate-400">D90514</div>
+                </div>
+
+                <!-- 中央大型縦長LCDディスプレイ画面 -->
+                <div class="cab-lcd-bezel flex-1 rounded-md p-1.5 sm:p-2 min-w-0">
+                  <div id="staff-container" class="cab-lcd-screen staff-sheet staff-theme-darkchic rounded-[3px] min-h-[430px] sm:min-h-[520px] max-h-[620px] overflow-y-auto p-3 sm:p-4">
+                    <!-- 初期エンプティステート -->
+                    <div class="h-full min-h-[390px] flex flex-col items-center justify-center text-center p-5 space-y-4">
+                      <div class="w-12 h-12 rounded-full border border-[#e2c275]/40 bg-[#e2c275]/10 flex items-center justify-center text-[#e2c275] font-mono font-bold text-sm">
+                        LCD
+                      </div>
+                      <div>
+                        <h2 class="text-sm sm:text-base font-bold text-white tracking-wide">車載スタフ表示器 待機中</h2>
+                        <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                          .oud2 / .oud / .osd2 ファイルを読み込むか、<br>
+                          サンプルダイヤを読み込んで列番を設定してください。
+                        </p>
+                      </div>
+                      <div class="flex flex-wrap justify-center gap-2 pt-1">
+                        <button id="btn-empty-sample" type="button" class="px-3.5 py-1.5 bg-[#eab308] hover:bg-[#facc15] text-[#121418] text-xs font-bold rounded cursor-pointer">
+                          サンプルダイヤ読込
+                        </button>
+                        <button id="btn-empty-open-list" type="button" class="px-3.5 py-1.5 bg-white/10 hover:bg-white/15 text-slate-200 border border-white/15 text-xs font-semibold rounded cursor-pointer">
+                          列車一覧を開く
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <!-- ガラス反射オーバーレイ -->
+                  <div class="cab-lcd-glare rounded-[3px]"></div>
+                </div>
+
+                <!-- 右側操作パネル：状態LED 4灯 ＋ 機械式ボタン 4個 -->
+                <div class="cab-right-panel flex sm:flex-col justify-between sm:justify-start items-center sm:items-end gap-2 sm:gap-2.5 shrink-0 sm:w-[92px] pt-1">
+
+                  <!-- 状態表示LED群（正常・故障・送信・読み取りエラー） -->
+                  <div class="flex sm:flex-col items-center sm:items-end gap-2.5 sm:gap-2 w-full">
+                    <div class="flex items-center justify-end gap-2">
+                      <span class="text-[10px] font-bold text-slate-200 tracking-wider">正常</span>
+                      <span id="led-normal" class="cab-led led-green-on" title="正常"></span>
+                    </div>
+                    <div class="flex items-center justify-end gap-2">
+                      <span class="text-[10px] font-bold text-slate-200 tracking-wider">故障</span>
+                      <span id="led-fault" class="cab-led" title="故障"></span>
+                    </div>
+                    <div class="flex items-center justify-end gap-2">
+                      <span class="text-[10px] font-bold text-slate-200 tracking-wider">送信</span>
+                      <span id="led-tx" class="cab-led" title="送信"></span>
+                    </div>
+                    <div class="flex items-center justify-end gap-2">
+                      <span class="text-[10px] font-bold text-slate-200 tracking-wider whitespace-nowrap">読取エラー</span>
+                      <span id="led-readerr" class="cab-led" title="読み取りエラー"></span>
+                    </div>
+                  </div>
+
+                  <!-- 機械式プッシュボタン群（表示切換 / 列番設定[手動] / 取消 / 確認） -->
+                  <div class="flex sm:flex-col items-center sm:items-end gap-2 sm:gap-2.5 mt-1 sm:mt-2">
+                    <!-- 表示切換 -->
+                    <div class="flex flex-col items-center">
+                      <span class="text-[10px] font-bold text-slate-200 mb-0.5 tracking-tight">表示切換（白黒反転）</span>
+                      <button id="hw-btn-display" type="button" class="cab-mech-btn cab-mech-btn-blank" title="LCD表示の白黒反転">
+                        切換
+                      </button>
+                    </div>
+
+                    <!-- 列番設定 [手動] -->
+                    <div class="flex flex-col items-center">
+                      <span class="text-[10px] font-bold text-slate-200 mb-0.5 tracking-tight">列番設定</span>
+                      <button id="hw-btn-trainno" type="button" class="cab-mech-btn" title="列番設定（手動）">
+                        手動
+                      </button>
+                    </div>
+
+                    <!-- 取消 -->
+                    <div class="flex flex-col items-center">
+                      <span class="text-[10px] font-bold text-slate-200 mb-0.5 tracking-tight">取消</span>
+                      <button id="hw-btn-cancel" type="button" class="cab-mech-btn" title="取消（検索・フィルタ解除／モーダル閉じる）">
+                        取消
+                      </button>
+                    </div>
+
+                    <!-- 確認 -->
+                    <div class="flex flex-col items-center">
+                      <span class="text-[10px] font-bold text-slate-200 mb-0.5 tracking-tight">確認</span>
+                      <button id="hw-btn-confirm" type="button" class="cab-mech-btn" title="確認（スタフ確認・印刷プレビュー）">
+                        確認
+                      </button>
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+
+              <!-- 下段：左下 緑色円形センサ部 ＋ 右下 黄色「D90514」銘板＆機械式カウンタ「170108」＆カードスロット -->
+              <div class="cab-bottom-controls flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-4 pt-1">
+
+                <!-- 左下：懐中時計を置くための受け皿（操作ボタンではない） -->
+                <div class="flex items-end gap-2">
+                  <div id="pocket-watch-holder" aria-label="懐中時計置き場"
+                    title="懐中時計を置く場所"
+                    class="cab-green-sensor-housing w-28 h-28 sm:w-32 sm:h-32 p-2.5 flex flex-col items-center justify-between relative select-none">
+                    <div class="w-full flex items-center justify-between px-0.5">
+                      <span class="text-[9px] font-mono text-slate-400/80">懐中時計置き</span>
+                      <span class="cab-slot-screw"></span>
+                    </div>
+                    <div class="cab-green-disc w-20 h-20 sm:w-24 sm:h-24 rounded-full flex items-center justify-center relative">
+                      <span class="pocket-watch-rest" id="pocket-watch" role="img" aria-label="現在時刻を示す懐中時計">
+                        <span class="pocket-watch-ring"></span>
+                        <span class="pocket-watch-face">
+                          <span class="pocket-watch-hand pocket-watch-hour" id="pocket-watch-hour"></span>
+                          <span class="pocket-watch-hand pocket-watch-minute" id="pocket-watch-minute"></span>
+                          <span class="pocket-watch-hand pocket-watch-second" id="pocket-watch-second"></span>
+                          <span class="pocket-watch-center"></span>
+                        </span>
+                        <span class="pocket-watch-bow"></span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 右下：黄色「D90514」ラベル ＋ ┌列 番┐ 臨停両数 カウンタ（170108） ＋ カードスロット -->
+                <div class="flex flex-col items-end gap-2 sm:mr-[76px]">
+                  <!-- 黄色ラベル D90514 -->
+                  <div class="cab-yellow-plate px-6 py-0.5 rounded-[2px] text-xs sm:text-sm leading-tight select-none">
+                    D90514
+                  </div>
+
+                  <!-- カウンタ＆カードスロット枠 -->
+                  <div class="cab-thumbwheel-frame rounded-md p-2.5 sm:p-3 w-full max-w-[235px] space-y-2.5">
+                    <div class="flex items-center justify-between text-[10px] font-bold text-[#1c1917] tracking-tight">
+                      <span class="font-mono">┌列 番┐</span>
+                      <span>臨停両数</span>
+                    </div>
+
+                    <!-- 機械式サムホイール6桁（クリックまたはホイールで各桁ステップ操作可能） -->
+                    <div id="cab-thumbwheel-group" class="flex items-center justify-between gap-1 bg-[#141518] p-1.5 rounded border border-black/80" title="クリックで桁を操作（前後の列車・両数に連動）">
+                      <button type="button" data-wheel-idx="0" class="cab-wheel-digit w-7 h-8 text-sm rounded-[2px] flex items-center justify-center cursor-pointer">1</button>
+                      <button type="button" data-wheel-idx="1" class="cab-wheel-digit w-7 h-8 text-sm rounded-[2px] flex items-center justify-center cursor-pointer">7</button>
+                      <button type="button" data-wheel-idx="2" class="cab-wheel-digit w-7 h-8 text-sm rounded-[2px] flex items-center justify-center cursor-pointer">0</button>
+                      <button type="button" data-wheel-idx="3" class="cab-wheel-digit w-7 h-8 text-sm rounded-[2px] flex items-center justify-center cursor-pointer">1</button>
+                      <button type="button" data-wheel-idx="4" class="cab-wheel-digit wheel-small w-6 h-7 text-xs rounded-[2px] flex items-center justify-center cursor-pointer">0</button>
+                      <button type="button" data-wheel-idx="5" class="cab-wheel-digit wheel-small w-6 h-7 text-xs rounded-[2px] flex items-center justify-center cursor-pointer">8</button>
+                    </div>
+
+                    <!-- カード/ICスロット -->
+                    <div class="flex items-center justify-between gap-2 pt-0.5">
+                      <span class="cab-slot-screw shrink-0"></span>
+                      <button id="hw-card-slot" type="button" title="カード/ICスロット（クリックでサンプル切替・ファイル読込）"
+                        class="cab-card-slot flex-1 h-5 rounded-[2px] flex items-center justify-center cursor-pointer hover:border-[#eab308]/60 transition">
+                        <span class="w-12 h-1 bg-black/80 rounded-full"></span>
+                      </button>
+                      <span class="cab-slot-screw shrink-0"></span>
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+            <!-- 右側 角度付きサイドシュラウド（写真右側の縦長張り出し部） -->
+            <div class="cab-side-shroud hidden sm:flex w-7 md:w-9 flex-col justify-around items-center py-12 rounded-tr-md rounded-br-sm shrink-0 -ml-0.5">
+              <span class="w-1.5 h-8 rounded-full bg-black/50 border border-white/10"></span>
+              <span class="w-1.5 h-8 rounded-full bg-black/50 border border-white/10"></span>
+              <span class="w-1.5 h-8 rounded-full bg-black/50 border border-white/10"></span>
+            </div>
+
+          </div>
+
+          <!-- 筐体下部取付フット -->
+          <div class="no-print flex justify-between px-4 -mt-0.5">
+            <div class="w-10 h-2 bg-[#1c1e23] border-x border-b border-black rounded-b"></div>
+            <div class="w-10 h-2 bg-[#1c1e23] border-x border-b border-black rounded-b"></div>
+          </div>
+
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const state = { parsed:null, dia:0, dir:'kudari', train:null, pendingTrain:null, carCountOverrides:{}, typeColorOverrides:{}, animateStaff:false, screenReady:false, search:'', showPass:true, showDuration:true, seconds:true, lcdInverted:false, theme:'darkchic' };
+  const fileInput=$('file-input');
+  // OuDia/OuDiaSecond files may be Shift-JIS (CP932) or UTF-8.
+  function decodeBuffer(bytes) {
+    const utf = new TextDecoder('utf-8').decode(bytes);
+    if (utf.includes('�')) {
+      try { return new TextDecoder('shift_jis').decode(bytes); } catch(e) {}
+    }
+    return utf;
+  }
+  function clean(v) { return (v||'').trim().replace(/^"|"$/g,''); }
+  function blocks(text, marker) {
+    const lines=text.replace(/\r\n?/g,'\n').split('\n'), out=[]; let cur=null;
+    for (const line of lines) {
+      const t=line.trim();
+      if (t===marker) { if(cur) out.push(cur); cur={}; continue; }
+      if (!cur || !t || t.startsWith('//')) continue;
+      const p=t.indexOf('=');
+      if(p>=0) { const k=t.slice(0,p).trim(), v=t.slice(p+1).trim(); (cur[k]??=[]).push(v); }
+    }
+    if(cur) out.push(cur); return out;
+  }
+  const first=(b,k,d='')=>b[k]?.[0]??d;
+  function fmt(sec) {
+    if(sec==null) return '—';
+    const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=Math.floor(sec%60);
+    return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}${state.seconds?':'+String(s).padStart(2,'0'):''}`;
+  }
+  function parseClock(v) {
+    v=clean(v);
+    if(!v || v==='-' || v==='...') return null;
+    // OuDia stores clock values as HMM or HHMM, e.g. 515 = 05:15.
+    const m=v.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if(m) return (+m[1]*3600 + +m[2]*60 + +(m[3]||0));
+    if(/^\d{3,4}$/.test(v)) {
+      const n=Number(v), h=Math.floor(n/100), min=n%100;
+      if(min<60) return h*3600+min*60;
+    }
+    if(/^\d{1,2}$/.test(v)) return Number(v)*3600;
+    return null;
+  }
+  function parseEkiJikoku(value, stationCount) {
+    const cells=String(value||'').split(',');
+    const stops=[];
+    for(let i=0;i<stationCount;i++) {
+      const cell=(cells[i]||'').trim();
+      let arrSec=null, depSec=null, status=0;
+      if(cell==='2') {
+        status=0; // explicit pass
+      } else if(cell) {
+        // OuDiaSecond: stop marker and clock are separated by ';'.
+        // Arrival/departure are separated by '/' in the clock part.
+        const semi=cell.indexOf(';');
+        const clockPart=semi>=0?cell.slice(semi+1):cell;
+        const marker=semi>=0?cell.slice(0,semi):'';
+        if(marker==='1' || clockPart) status=1;
+        if(clockPart) {
+          const pair=clockPart.split('/');
+          if(pair.length>1) {
+            arrSec=parseClock(pair[0]);
+            depSec=parseClock(pair[1]);
+            if(arrSec==null) arrSec=depSec;
+            if(depSec==null) depSec=arrSec;
+          } else {
+            arrSec=depSec=parseClock(clockPart);
+          }
+        }
+      }
+      stops.push({status,arrSec,depSec,raw:cell,note:''});
+    }
+    return stops;
+  }
+  function parse(text) {
+    const stationBlocks=blocks(text,'Eki.');
+    const stations=stationBlocks.map(b=>clean(first(b,'Ekimei'))).filter(Boolean);
+    const typeBlocks=blocks(text,'Ressyasyubetsu.');
+    const types=typeBlocks.map((b,i)=>({name:clean(first(b,'Syubetsumei',first(b,'Ryakusyou','列車'))),ryakusyou:clean(first(b,'Ryakusyou',first(b,'Syubetsumei','列車'))),textColor:'#facc15',id:i}));
+    if(!types.length) types.push({name:'列車',ryakusyou:'列車',textColor:'#facc15',id:0});
+    const diaBlocks=blocks(text,'Dia.');
+    const dias=diaBlocks.map((b,di)=>{
+      const name=clean(first(b,'DiaName',`ダイヤ${di+1}`));
+      const kudari=blocksFromDia(text,b,'kudari').map((tb,ti)=>makeTrain(tb,di,ti,stations,types));
+      const nobori=blocksFromDia(text,b,'nobori').map((tb,ti)=>makeTrain(tb,di,ti,stations,types));
+      return {name,kudari,nobori};
+    });
+    return {rosenmei:clean((text.match(/Rosenmei\s*=\s*(.*)/)||[])[1]||'OuDia ダイヤ'),stations,dias};
+  }
+  function makeTrain(tb,di,ti,stations,types) {
+    const number=clean(first(tb,'Ressyabangou'));
+    const trainName=clean(first(tb,'Ressyamei'));
+    const typeIndex=Math.max(0,parseInt(first(tb,'Syubetsu','0'),10)||0);
+    const timeString=first(tb,'EkiJikoku','');
+    const stops=parseEkiJikoku(timeString,stations.length).map((s,si)=>({...s,station:stations[si]}));
+    const valid=stops.filter(x=>x.status===1&&(x.arrSec!=null||x.depSec!=null));
+    const firstStop=valid[0], lastStop=valid.at(-1);
+    return {id:`${di}-${ti}`,ressyabangou:number,ressyamei:trainName,gousuu:clean(first(tb,'Gousuu')),trainType:types[typeIndex]||types[0],stops,firstDepSec:firstStop?.depSec??firstStop?.arrSec??0,lastArrSec:lastStop?.arrSec??lastStop?.depSec??0,originStation:firstStop?.station||stations[0]||'',destStation:lastStop?.station||stations.at(-1)||''};
+  }
+  function blocksFromDia(text,diaBlock,direction) {
+    const all=text.replace(/\r\n?/g,'\n').split('\n');
+    const diaName=first(diaBlock,'DiaName');
+    let diaLines=null, inDia=false, nameMatches=false, currentName='';
+    for(let i=0;i<all.length;i++){
+      const line=all[i].trim();
+      if(line==='Dia.'){
+        if(inDia&&nameMatches) break;
+        inDia=true; nameMatches=false; currentName=''; diaLines=[];
+        continue;
+      }
+      if(!inDia) continue;
+      if(!nameMatches){
+        const p=line.indexOf('=');
+        if(p>=0&&line.slice(0,p).trim()==='DiaName'){
+          currentName=line.slice(p+1).trim();
+          nameMatches=currentName===diaName;
+        }
+      }
+      if(nameMatches) diaLines.push(line);
+    }
+    if(!diaLines) return [];
+    const out=[];
+    let activeDir='', train=null;
+    const push=()=>{if(train){out.push(train);train=null;}};
+    for(const line of diaLines){
+      if(line==='Kudari.'||line==='Nobori.'){
+        push(); activeDir=line==='Kudari.'?'kudari':'nobori'; continue;
+      }
+      if(line==='Ressya.'){
+        push();
+        if(activeDir===direction) train={};
+        continue;
+      }
+      if(!train) continue;
+      const p=line.indexOf('=');
+      if(p>=0){
+        const key=line.slice(0,p).trim(), value=line.slice(p+1).trim();
+        (train[key]??=[]).push(value);
+      }
+    }
+    push();
+    return out;
+  }
+  function currentDia(){return state.parsed?.dias[state.dia];}
+  function trains(){const d=currentDia();return d?(state.dir==='kudari'?d.kudari:d.nobori):[];}
+  function selected(){return trains().find(t=>t.id===state.train)||null;}
+  function toast(msg,type='info'){$('toast-message').textContent=msg;$('toast-banner').className='no-print fixed top-14 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-xl px-4 py-2.5 rounded-lg text-xs font-medium flex items-center justify-between shadow-2xl '+(type==='error'?'bg-red-950 text-red-200':'bg-[#191d24] text-slate-100 border border-white/20');$('toast-banner').classList.remove('hidden');}
+  function render() {
+    const data=state.parsed;
+    if(!data) return;
+    $('header-file-info').textContent=data.fileName||data.rosenmei;
+    $('dia-select').innerHTML=data.dias.map((d,i)=>`<option value="${i}" ${i===state.dia?'selected':''}>${esc(d.name)}</option>`).join('');
+    $('count-kudari').textContent=currentDia().kudari.length;
+    $('count-nobori').textContent=currentDia().nobori.length;
+    $('modal-dir-label').textContent=state.dir==='kudari'?'下り':'上り';
+    $('filtered-count').textContent=`${filtered().length} 本`;
+    $('type-filter').innerHTML='<option value="ALL">全種別</option>'+[...new Set(trains().map(t=>t.trainType.name))].map(x=>`<option>${esc(x)}</option>`).join('');
+    $('train-list').innerHTML=filtered().map(t=>`<button data-train-id="${esc(t.id)}" class="w-full text-left px-3 py-3 border-b border-white/10 ${t.id===(state.pendingTrain||state.train)?'bg-[#1b1f2b] text-yellow-300 ring-1 ring-yellow-400/50':'text-slate-100'}"><b>${esc(t.ressyabangou||'列番なし')}</b>　${esc(t.trainType.ryakusyou)} ${esc(t.ressyamei)}<div class="text-xs text-slate-400 mt-1">${esc(t.originStation)} → ${esc(t.destStation)}　${fmt(t.firstDepSec)}発</div></button>`).join('')||'<div class="p-6 text-slate-400 text-xs">列車がありません。ファイル形式を確認してください。</div>';
+    $('train-list').querySelectorAll('[data-train-id]').forEach(b=>b.onclick=()=>{state.train=b.dataset.trainId;render();});
+    $('modal-train-select').innerHTML=trains().map(t=>`<option value="${esc(t.id)}" ${t.id===(state.pendingTrain||state.train)?'selected':''}>${esc(t.ressyabangou)} ${esc(t.ressyamei)} ${fmt(t.firstDepSec)}</option>`).join('');
+    syncCarCountInput();
+    renderStaff();
+    const digits=(selected()?.ressyabangou||'').replace(/\D/g,'').padStart(4,'0').slice(-4)+String(selected()?.stops.filter(s=>s.status===1).length||0).padStart(2,'0');
+    $('cab-thumbwheel-group').querySelectorAll('button').forEach((b,i)=>b.textContent=digits[i]||'0');
+  }
+  function syncCarCountInput(){
+    const id=$('modal-train-select')?.value || state.pendingTrain || state.train;
+    const train=trains().find(t=>t.id===id);
+    const value=id && Object.prototype.hasOwnProperty.call(state.carCountOverrides,id)
+      ? state.carCountOverrides[id]
+      : (train?.gousuu || '');
+    if($('modal-car-count')) $('modal-car-count').value=value;
+  }
+  function allTrainTypes(){
+    const found=new Map();
+    for(const dia of state.parsed?.dias||[]) for(const dir of ['kudari','nobori']) for(const train of dia[dir]||[]){
+      const type=train.trainType||{id:0,name:'列車'};
+      const key=String(type.name||type.ryakusyou||type.id);
+      if(!found.has(key)) found.set(key,{key,name:type.name||type.ryakusyou||'列車'});
+    }
+    return [...found.values()];
+  }
+  function renderTypeColorSettings(){
+    const host=$('type-color-settings');
+    if(!host) return;
+    const types=allTrainTypes();
+    host.innerHTML=types.map(type=>`<label class="flex items-center justify-between gap-3 text-xs text-slate-200">
+      <span class="min-w-0 truncate">${esc(type.name)}</span>
+      <span class="flex items-center gap-2 shrink-0"><span class="font-mono text-[10px] text-slate-500">${esc(state.typeColorOverrides[type.key]||'#c92320')}</span>
+      <input type="color" data-type-color="${esc(type.key)}" value="${esc(state.typeColorOverrides[type.key]||'#c92320')}" aria-label="${esc(type.name)}のカラー" class="w-10 h-8 rounded bg-transparent border-0 cursor-pointer"></span>
+    </label>`).join('')||'<div class="text-xs text-slate-500">先にダイヤファイルを読み込んでください。</div>';
+  }
+  function filtered(){return trains().filter(t=>(!state.search||`${t.ressyabangou} ${t.ressyamei} ${t.originStation} ${t.destStation}`.toLowerCase().includes(state.search.toLowerCase()))&&($('type-filter').value==='ALL'||t.trainType.name===$('type-filter').value));}
+  function staffClock(sec) {
+    if(sec==null) return '';
+    const h=Math.floor(sec/3600), m=Math.floor(sec%3600/60);
+    return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+  }
+  function renderStaff(){
+    if(!state.screenReady){
+      $('staff-container').innerHTML='<div class="staff-standby"><div class="standby-message">ICカードを入れてください</div></div>';
+      $('staff-container').classList.toggle('lcd-inverted',state.lcdInverted);
+      return;
+    }
+    const t=selected();
+    if(!t){$('staff-container').innerHTML='<div class="p-10 text-center text-slate-500">列車を選択してください</div>';return;}
+    const list=trains();
+    const idx=list.findIndex(x=>x.id===t.id);
+    const stops=t.stops.filter(s=>state.showPass||s.status===1);
+    const perCol=Math.ceil(stops.length/3)||1;
+    const columns=[stops.slice(0,perCol),stops.slice(perCol,perCol*2),stops.slice(perCol*2)];
+    let stopRowIndex=0;
+    const stopCell=s=>{
+      const time=s.status===0?'通過':staffClock(s.depSec??s.arrSec);
+      const isPass=s.status===0;
+      const rowIndex = stopRowIndex++;
+      return `<div class="staff-stop ${isPass?'staff-pass':''}" style="--row:${rowIndex}">
+        <div class="staff-station">${esc(s.station||'')}</div>
+        <div class="staff-stop-time">${esc(time)}</div>
+      </div>`;
+    };
+    const trainType=esc(t.trainType?.name||'列車');
+    const trainNo=esc(t.ressyabangou||'—');
+    const car=esc(state.carCountOverrides[t.id] ?? t.gousuu ?? '—');
+    $('staff-container').innerHTML=`
+      <div class="staff-device-screen ${state.animateStaff ? "staff-enter" : ""}">
+        <div class="staff-device-header">
+          <div class="staff-head-left">
+            <div class="staff-route">${esc(state.parsed.rosenmei)}<br>${esc(currentDia().name)}</div>
+            <div class="staff-from">${esc(t.originStation||'')} 発</div>
+          </div>
+          <div class="staff-head-right">
+            <div class="staff-type" style="background:${esc(state.typeColorOverrides[String(t.trainType?.name||t.trainType?.ryakusyou||t.trainType?.id)]||'#c92320')}">${trainType}</div>
+            <div class="staff-train-info">第 <strong>${trainNo}</strong> 列車　<span class="staff-car">${car}</span></div>
+          </div>
+        </div>
+        <div class="staff-time-grid">
+          ${columns.map(col=>`<div class="staff-time-column">${col.map(stopCell).join('')}${Array.from({length:Math.max(0,perCol-col.length)},()=>'<div class="staff-stop staff-empty"><div></div><div></div></div>').join('')}</div>`).join('')}
+        </div>
+        <div class="staff-device-footer">
+          <button type="button" id="staff-next" ${idx>=list.length-1?'disabled':''}>進む</button>
+          <button type="button" id="staff-back">もどる</button>
+        </div>
+      </div>`;
+    state.animateStaff=false;
+    $('staff-container').classList.toggle('lcd-inverted',state.lcdInverted);
+    const next=$('staff-next');
+    if(next) next.onclick=()=>{if(idx<list.length-1){state.train=list[idx+1].id;render();}};
+    const back=$('staff-back');
+    if(back) back.onclick=()=>{$('sidebar-panel').classList.remove('hidden','-translate-x-full');};
+  }
+  function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+  async function loadFile(file){
+    if(!file)return;
+    try {
+      const parsed=parse(decodeBuffer(new Uint8Array(await file.arrayBuffer())));
+      if(!parsed.stations.length) throw Error('駅情報（Eki.）が見つかりません。OuDia形式のファイルか確認してください。');
+      parsed.fileName=file.name;state.parsed=parsed;state.dia=0;state.dir='kudari';state.train=parsed.dias[0]?.kudari[0]?.id||null;state.pendingTrain=null;state.screenReady=false;state.animateStaff=false;
+      render();$('led-normal').className='cab-led led-green-on';$('led-fault').className='cab-led';toast(`${file.name} を読み込みました`,'success');
+    } catch(e){$('led-normal').className='cab-led';$('led-fault').className='cab-led led-red-on';$('led-readerr').className='cab-led led-amber-on';toast('読み込み失敗: '+e.message,'error');console.error(e);}
+  }
+  fileInput.accept='.oud2,.oud,.osd2,.osd,.txt';
+  fileInput.addEventListener('change',e=>{loadFile(e.target.files[0]);e.target.value='';});
+  $('btn-load-sample').onclick=$('btn-empty-sample').onclick=()=>toast('サンプルデータはこの版では省略されています。ファイルを読み込んでください。');
+  $('hw-card-slot').onclick=()=>fileInput.click();
+  $('btn-toggle-drawer').onclick=()=>{$('sidebar-panel').classList.remove('hidden','-translate-x-full');};
+  $('btn-close-drawer').onclick=()=>{$('sidebar-panel').classList.add('hidden','-translate-x-full');};
+  $('btn-empty-open-list').onclick=()=>$('sidebar-panel').classList.remove('hidden','-translate-x-full');
+  $('dia-select').onchange=e=>{state.dia=+e.target.value;state.train=currentDia().kudari[0]?.id||null;render();};
+  $('btn-dir-kudari').onclick=()=>{state.dir='kudari';state.train=trains()[0]?.id||null;state.pendingTrain=null;render();};
+  $('btn-dir-nobori').onclick=()=>{state.dir='nobori';state.train=trains()[0]?.id||null;state.pendingTrain=null;render();};
+  $('search-input').oninput=e=>{state.search=e.target.value;render();};
+  $('type-filter').onchange=render;
+  $('opt-show-pass').onchange=e=>{state.showPass=e.target.checked;renderStaff();};
+  $('opt-show-seconds').onchange=e=>{state.seconds=e.target.checked;render();};
+  $('opt-theme').onchange=e=>{state.theme=e.target.value;};
+  $('btn-print').onclick=()=>window.print();
+  $('toast-close').onclick=()=>$('toast-banner').classList.add('hidden');
+  $('hw-btn-trainno').onclick=()=>{playSwitchClick();$('train-setting-modal').classList.remove('hidden');syncCarCountInput();renderTypeColorSettings();};
+  $('modal-train-select').onchange=()=>{
+    state.pendingTrain=$('modal-train-select').value || null;
+    syncCarCountInput();
+  };
+  $('type-color-settings').addEventListener('input',e=>{
+    const input=e.target.closest('input[data-type-color]');
+    if(!input) return;
+    state.typeColorOverrides[input.dataset.typeColor]=input.value;
+    const code=input.parentElement.querySelector('span');
+    if(code) code.textContent=input.value.toUpperCase();
+    if(state.screenReady) renderStaff();
+  });
+  $('modal-btn-cancel').onclick=()=>{playSwitchClick();$('train-setting-modal').classList.add('hidden');};
+  function confirmTrainSelection(){
+    playSwitchClick();
+    const chosen=state.pendingTrain||$('modal-train-select').value||state.train;
+    if(!chosen) return;
+    state.train=chosen;
+    const rawCarCount=$('modal-car-count').value.trim();
+    if(rawCarCount!==''){
+      const count=Number(rawCarCount);
+      if(!Number.isInteger(count)||count<1||count>20){
+        toast('両数は1～20の整数で入力してください','error');
+        return;
+      }
+      state.carCountOverrides[chosen]=String(count);
+    } else {
+      delete state.carCountOverrides[chosen];
+    }
+    state.pendingTrain=null;
+    state.screenReady=true;
+    state.animateStaff=true;
+    $('train-setting-modal').classList.add('hidden');
+    render();
+  }
+  $('modal-btn-confirm').onclick=$('hw-btn-confirm').onclick=confirmTrainSelection;
+  // 懐中時計：端末の現在時刻に同期して秒単位で更新
+  function updatePocketWatch(){
+    const now=new Date();
+    const seconds=now.getSeconds()+now.getMilliseconds()/1000;
+    const minutes=now.getMinutes()+seconds/60;
+    const hours=(now.getHours()%12)+minutes/60;
+    const hour=$('pocket-watch-hour');
+    const minute=$('pocket-watch-minute');
+    const second=$('pocket-watch-second');
+    if(hour) hour.style.transform=`translateX(-50%) rotate(${hours*30}deg)`;
+    if(minute) minute.style.transform=`translateX(-50%) rotate(${minutes*6}deg)`;
+    if(second) second.style.transform=`translateX(-50%) rotate(${seconds*6}deg)`;
+    const watch=$('pocket-watch');
+    if(watch) watch.setAttribute('aria-label',`現在時刻 ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`);
+  }
+  updatePocketWatch();
+  setInterval(updatePocketWatch,250);
+
+  // 取消: 表示中のスタフを終了し、ICカード待機画面へ戻す。
+  // 読み込んだ路線・ダイヤデータ自体は保持する。
+  $('hw-btn-cancel').onclick=()=>{
+    playSwitchClick();
+    $('train-setting-modal').classList.add('hidden');
+    $('search-input').value='';
+    state.search='';
+    state.pendingTrain=null;
+    state.screenReady=false;
+    state.animateStaff=false;
+    state.train=null;
+    render();
+  };
+
+  // 表示切換ボタン用：短く乾いた機械式スイッチ音
+  let switchAudioContext = null;
+  function playSwitchClick(){
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      if (!switchAudioContext) switchAudioContext = new AudioContextClass();
+      const ctx = switchAudioContext;
+      if (ctx.state === 'suspended') ctx.resume();
+
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(1450, now);
+      osc.frequency.exponentialRampToValueAtTime(430, now + 0.028);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.16, now + 0.002);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.04);
+
+      // 小さな低音を重ねて、物理スイッチらしい「カチッ」を表現
+      const thump = ctx.createOscillator();
+      const thumpGain = ctx.createGain();
+      thump.type = 'triangle';
+      thump.frequency.setValueAtTime(210, now);
+      thump.frequency.exponentialRampToValueAtTime(95, now + 0.022);
+      thumpGain.gain.setValueAtTime(0.0001, now);
+      thumpGain.gain.exponentialRampToValueAtTime(0.10, now + 0.002);
+      thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.026);
+      thump.connect(thumpGain);
+      thumpGain.connect(ctx.destination);
+      thump.start(now);
+      thump.stop(now + 0.03);
+    } catch (e) {
+      // 音声が利用できない環境でもボタン本来の操作は継続
+    }
+  }
+
+  $('hw-btn-display').onclick=()=>{
+    playSwitchClick();
+    state.lcdInverted=!state.lcdInverted;
+    $('staff-container').classList.toggle('lcd-inverted',state.lcdInverted);
+    $('hw-btn-display').classList.toggle('lcd-active',state.lcdInverted);
+    $('hw-btn-display').setAttribute('aria-pressed',String(state.lcdInverted));
+  };
+  $('cab-thumbwheel-group').querySelectorAll('button').forEach(b=>b.onclick=()=>{const ts=filtered(),i=ts.findIndex(t=>t.id===state.train);state.train=ts[(i+1)%ts.length]?.id||null;render();});
+  window.addEventListener('dragover',e=>e.preventDefault());
+  window.addEventListener('drop',e=>{e.preventDefault();loadFile(e.dataTransfer.files[0]);});
+})();
+</script>
+</body>
+</html>
